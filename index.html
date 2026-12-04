@@ -1,1 +1,928 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASTRAL ORACLE - 西洋占星術ホロスコープ＆AI鑑定</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- astronomy-engine.js browser version -->
+  <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      background-color: #070913;
+      background-image:
+        radial-gradient(circle at 15% 50%, rgba(139, 92, 246, 0.08), transparent 25%),
+        radial-gradient(circle at 85% 30%, rgba(212, 175, 55, 0.08), transparent 25%);
+      color: #f8fafc;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+    }
+    .font-cinzel {
+      font-family: 'Cinzel', serif;
+    }
+    .astro-symbol {
+      font-family: "Noto Sans Symbols 2", "Noto Sans Symbols", "Segoe UI Symbol", "Apple Symbols", sans-serif;
+      font-variant-emoji: text;
+    }
+    .prose-cosmic h3 {
+      color: #d4af37;
+      font-weight: 700;
+      font-size: 1.08rem;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+      border-bottom: 1px solid rgba(212, 175, 55, 0.25);
+      padding-bottom: 0.25rem;
+    }
+    .prose-cosmic p {
+      margin-bottom: 0.75rem;
+      line-height: 1.75;
+      color: #cbd5e1;
+    }
+    .prose-cosmic ul {
+      list-style-type: disc;
+      padding-left: 1.5rem;
+      margin-bottom: 0.75rem;
+      color: #cbd5e1;
+    }
+    .prose-cosmic li {
+      margin-bottom: 0.35rem;
+      line-height: 1.65;
+    }
+    .prose-cosmic strong {
+      color: #f8fafc;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
 
+  <!-- ヘッダー -->
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="text-2xl">🔮</span>
+        <span class="font-cinzel text-xl font-bold tracking-wider bg-gradient-to-r from-amber-200 via-amber-400 to-yellow-500 bg-clip-text text-transparent">ASTRAL ORACLE</span>
+      </div>
+      <div class="text-xs text-slate-400 font-medium bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full flex items-center gap-2">
+        <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        System Active
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <!-- 通知メッセージバナー -->
+    <div id="status_banner" class="hidden p-4 rounded-xl bg-rose-950/90 border border-rose-500/50 text-rose-200 text-sm flex items-center justify-between shadow-lg">
+      <span id="status_text"></span>
+      <button type="button" onclick="document.getElementById('status_banner').classList.add('hidden')" class="ml-4 font-bold opacity-80 hover:opacity-100">✕</button>
+    </div>
+
+    <!-- 出生データ入力セクション -->
+    <section class="bg-slate-950/50 border border-slate-800/70 rounded-2xl p-6 sm:p-8 backdrop-blur-md shadow-2xl relative overflow-hidden">
+      <div class="absolute top-0 right-0 p-4 text-xs font-mono text-slate-600">v2.8.0</div>
+      <h2 class="font-cinzel text-2xl font-bold text-amber-200 mb-2">Birth Chart Setup</h2>
+      <p class="text-slate-400 text-sm mb-6">出生データ（および任意のGemini APIキー）を入力して、ホロスコープ・今日の運勢・今週＆来週の株価予想を解読します。</p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div class="space-y-2">
+          <label for="api_key" class="block text-xs font-bold text-amber-300 uppercase tracking-widest">Gemini API Key（任意）</label>
+          <input type="password" id="api_key" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 transition-all text-sm" placeholder="空欄でも内蔵占星術で動作">
+        </div>
+        <div class="space-y-2">
+          <label for="birth_date" class="block text-xs font-bold text-amber-300 uppercase tracking-widest">出生日</label>
+          <input type="date" id="birth_date" value="1995-05-15" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 transition-all text-sm [color-scheme:dark]">
+        </div>
+        <div class="space-y-2">
+          <label for="birth_time" class="block text-xs font-bold text-amber-300 uppercase tracking-widest">出生時間</label>
+          <input type="time" id="birth_time" value="12:00" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 transition-all text-sm [color-scheme:dark]">
+        </div>
+        <div class="space-y-2">
+          <label for="birth_place" class="block text-xs font-bold text-amber-300 uppercase tracking-widest">出生地 (都道府県)</label>
+          <select id="birth_place" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white focus:outline-none focus:border-amber-400 transition-all text-sm">
+          </select>
+        </div>
+      </div>
+
+      <div class="mt-8 flex justify-center">
+        <button type="button" id="calc_button" class="px-8 py-3.5 bg-gradient-to-r from-violet-600 via-indigo-600 to-indigo-700 hover:from-violet-500 hover:to-indigo-500 text-white rounded-xl font-bold shadow-lg shadow-indigo-900/50 transform hover:-translate-y-0.5 active:scale-95 transition-all duration-200 w-full sm:w-auto">
+          🔮 ホロスコープを作成する
+        </button>
+      </div>
+    </section>
+
+    <!-- 結果表示エリア -->
+    <div id="result_area" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <!-- 左：ホロスコープ円盤 -->
+      <div class="lg:col-span-5 flex flex-col items-center justify-start bg-slate-950/50 border border-slate-800/80 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+        <div class="w-full flex items-center justify-between mb-4">
+          <h3 class="font-cinzel text-lg font-bold text-amber-200 tracking-wider">Cosmic Wheel</h3>
+          <span id="chart_meta" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="svg_container" class="w-full max-w-[400px] aspect-square flex items-center justify-center bg-slate-950/90 rounded-full border border-slate-800/80 p-2 shadow-inner relative">
+        </div>
+        <div id="transit_legend" class="hidden mt-3 text-xs text-emerald-300 flex items-center gap-1.5 bg-emerald-950/50 border border-emerald-500/30 px-3 py-1 rounded-full">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+          <span>外円：今日のトランジット（経過図）表示中</span>
+        </div>
+        <div class="mt-4 flex flex-wrap justify-center gap-4 text-xs text-slate-400">
+          <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-sky-400 inline-block"></span>調和 (60°/120°)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span>緊張 (90°/180°)</span>
+          <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 bg-amber-400 inline-block"></span>合 (0°)</span>
+        </div>
+      </div>
+
+      <!-- 右：天体一覧テーブル＆AI鑑定・今日の運勢・株価予想 -->
+      <div class="lg:col-span-7 space-y-6">
+        <!-- 10天体＋ASC/MCテーブル -->
+        <div class="bg-slate-950/50 border border-slate-800/80 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+          <h3 class="font-cinzel text-lg font-bold text-amber-200 mb-4 tracking-wider">Planetary Positions</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-xs text-slate-400 uppercase tracking-wider bg-slate-900/60">
+                  <th class="py-2.5 px-3 font-semibold">天体 / 感受点</th>
+                  <th class="py-2.5 px-3 font-semibold">星座 (Sign)</th>
+                  <th class="py-2.5 px-3 font-semibold text-right">度数</th>
+                  <th class="py-2.5 px-3 font-semibold text-center">ハウス</th>
+                </tr>
+              </thead>
+              <tbody id="planet_table_body" class="divide-y divide-slate-800/60 text-sm">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- AI鑑定・今日の運勢・今週＆来週の株価予想セクション -->
+        <div class="bg-gradient-to-br from-slate-950/90 via-slate-900/80 to-indigo-950/40 border border-indigo-500/30 rounded-2xl p-6 backdrop-blur-sm shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div>
+              <h3 class="font-cinzel text-lg font-bold text-amber-200 tracking-wider">AI Astral Oracle</h3>
+              <p class="text-xs text-slate-400 mt-0.5">基本性格・今日の運勢・今週＆来週（月〜金）の株価ムードを鑑定します</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" id="today_fortune_btn" class="px-3.5 py-2 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-md transition-all active:scale-95">
+                ☀️ 今日の運勢
+              </button>
+              <button type="button" id="ai_reading_btn" class="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 hover:to-yellow-500 text-slate-950 text-xs font-bold rounded-xl shadow-md transition-all active:scale-95">
+                ✨ AI鑑定を読む
+              </button>
+              <button type="button" id="market_forecast_btn" class="px-3.5 py-2 bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white text-xs font-bold rounded-xl shadow-md transition-all active:scale-95">
+                📈 株価予想(今週・来週・1ヶ月・3ヶ月)
+              </button>
+            </div>
+          </div>
+
+          <!-- 金融占星術シグナルバー -->
+          <div id="market_signal_bar" class="mb-4 p-3 rounded-xl bg-slate-900/90 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-bold text-amber-300">📊 現在の金融占星術シグナル:</span>
+              <span id="market_key_planets" class="text-slate-300">算出中...</span>
+            </div>
+            <span class="text-[10px] text-amber-400/80">※占星術的ムード分析であり投資助言ではありません</span>
+          </div>
+
+          <div id="ai_output_box" class="bg-slate-900/70 border border-slate-800 rounded-xl p-5 min-h-[150px] text-sm text-slate-300">
+            <p id="ai_placeholder" class="text-slate-500 text-center py-8">
+              上のボタンを押すと、「☀️ 今日の運勢」「✨ AI鑑定」「📈 株価予想（今週・来週 月〜金＋今後1ヶ月・3ヶ月）」を表示します。
+            </p>
+            <div id="ai_loading" class="hidden flex flex-col items-center justify-center py-8 gap-3">
+              <div class="w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
+              <p id="ai_loading_text" class="text-xs text-amber-300 animate-pulse">星々のメッセージを受信中...</p>
+            </div>
+            <div id="ai_result_content" class="hidden prose-cosmic"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ==========================================
+    // 1. マスターデータ定義（47都道府県・12星座・10天体）
+    // ==========================================
+    const PREFECTURES = [
+      { name: "北海道 (札幌)", lat: 43.0642, lon: 141.3469 },
+      { name: "青森県", lat: 40.8244, lon: 140.7400 },
+      { name: "岩手県", lat: 39.7036, lon: 141.1527 },
+      { name: "宮城県 (仙台)", lat: 38.2688, lon: 140.8721 },
+      { name: "秋田県", lat: 39.7186, lon: 140.1024 },
+      { name: "山形県", lat: 38.2404, lon: 140.3633 },
+      { name: "福島県", lat: 37.7503, lon: 140.4676 },
+      { name: "茨城県", lat: 36.3418, lon: 140.4468 },
+      { name: "栃木県", lat: 36.5657, lon: 139.8836 },
+      { name: "群馬県", lat: 36.3907, lon: 139.0604 },
+      { name: "埼玉県", lat: 35.8569, lon: 139.6489 },
+      { name: "千葉県", lat: 35.6051, lon: 140.1233 },
+      { name: "東京都", lat: 35.6895, lon: 139.6917 },
+      { name: "神奈川県 (横浜)", lat: 35.4478, lon: 139.6425 },
+      { name: "新潟県", lat: 37.9026, lon: 139.0232 },
+      { name: "富山県", lat: 36.6953, lon: 137.2113 },
+      { name: "石川県 (金沢)", lat: 36.5947, lon: 136.6256 },
+      { name: "福井県", lat: 36.0652, lon: 136.2216 },
+      { name: "山梨県", lat: 35.6642, lon: 138.5684 },
+      { name: "長野県", lat: 36.6513, lon: 138.1810 },
+      { name: "岐阜県", lat: 35.3912, lon: 136.7223 },
+      { name: "静岡県", lat: 34.9769, lon: 138.3831 },
+      { name: "愛知県 (名古屋)", lat: 35.1802, lon: 136.9066 },
+      { name: "三重県", lat: 34.7303, lon: 136.5086 },
+      { name: "滋賀県", lat: 35.0045, lon: 135.8686 },
+      { name: "京都府", lat: 35.0214, lon: 135.7556 },
+      { name: "大阪府", lat: 34.6863, lon: 135.5200 },
+      { name: "兵庫県 (神戸)", lat: 34.6913, lon: 135.1830 },
+      { name: "奈良県", lat: 34.6851, lon: 135.8328 },
+      { name: "和歌山県", lat: 34.2260, lon: 135.1675 },
+      { name: "鳥取県", lat: 35.5039, lon: 134.2377 },
+      { name: "島根県", lat: 35.4723, lon: 133.0505 },
+      { name: "岡山県", lat: 34.6618, lon: 133.9344 },
+      { name: "広島県", lat: 34.3966, lon: 132.4596 },
+      { name: "山口県", lat: 34.1861, lon: 131.4705 },
+      { name: "徳島県", lat: 34.0658, lon: 134.5593 },
+      { name: "香川県", lat: 34.3401, lon: 134.0434 },
+      { name: "愛媛県", lat: 33.8416, lon: 132.7657 },
+      { name: "高知県", lat: 33.5597, lon: 133.5311 },
+      { name: "福岡県", lat: 33.6064, lon: 130.4183 },
+      { name: "佐賀県", lat: 33.2494, lon: 130.2988 },
+      { name: "長崎県", lat: 32.7448, lon: 129.8737 },
+      { name: "熊本県", lat: 32.7898, lon: 130.7417 },
+      { name: "大分県", lat: 33.2382, lon: 131.6126 },
+      { name: "宮崎県", lat: 31.9111, lon: 131.4239 },
+      { name: "鹿児島県", lat: 31.5602, lon: 130.5581 },
+      { name: "沖縄県 (那覇)", lat: 26.2124, lon: 127.6809 }
+    ];
+
+    const ZODIAC_SIGNS = [
+      { name: "牡羊座", symbol: "♈\uFE0E", element: "fire", color: "#f87171", trait: "情熱的・開拓精神・スピード感" },
+      { name: "牡牛座", symbol: "♉\uFE0E", element: "earth", color: "#34d399", trait: "堅実・五感の豊かさ・実利重視" },
+      { name: "双子座", symbol: "♊\uFE0E", element: "air", color: "#fbbf24", trait: "知的好奇心・情報伝達・機動力" },
+      { name: "蟹座", symbol: "♋\uFE0E", element: "water", color: "#60a5fa", trait: "共感力・防衛本能・内需や生活基盤" },
+      { name: "獅子座", symbol: "♌\uFE0E", element: "fire", color: "#f87171", trait: "自己表現・華やかさ・エンタメやリーダー" },
+      { name: "乙女座", symbol: "♍\uFE0E", element: "earth", color: "#34d399", trait: "分析力・実務能力・ヘルスケアや効率化" },
+      { name: "天秤座", symbol: "♎\uFE0E", element: "air", color: "#fbbf24", trait: "調和・社交性・バランスやパートナーシップ" },
+      { name: "蠍座", symbol: "♏\uFE0E", element: "water", color: "#60a5fa", trait: "探究心・集中力・金融や資源・変容" },
+      { name: "射手座", symbol: "♐\uFE0E", element: "fire", color: "#f87171", trait: "自由・冒険心・グローバルや成長志向" },
+      { name: "山羊座", symbol: "♑\uFE0E", element: "earth", color: "#34d399", trait: "野心・責任感・インフラや制度・伝統企業" },
+      { name: "水瓶座", symbol: "♒\uFE0E", element: "air", color: "#fbbf24", trait: "独創性・テクノロジー・AIや革新分野" },
+      { name: "魚座", symbol: "♓\uFE0E", element: "water", color: "#60a5fa", trait: "直感・想像力・流動性やソフト・癒し" }
+    ];
+
+    const PLANET_DEFS = [
+      { id: "Sun", name: "太陽", symbol: "☉\uFE0E", color: "#fbbf24" },
+      { id: "Moon", name: "月", symbol: "☽\uFE0E", color: "#e2e8f0" },
+      { id: "Mercury", name: "水星", symbol: "☿\uFE0E", color: "#38bdf8" },
+      { id: "Venus", name: "金星", symbol: "♀\uFE0E", color: "#f472b6" },
+      { id: "Mars", name: "火星", symbol: "♂\uFE0E", color: "#ef4444" },
+      { id: "Jupiter", name: "木星", symbol: "♃\uFE0E", color: "#a78bfa" },
+      { id: "Saturn", name: "土星", symbol: "♄\uFE0E", color: "#94a3b8" },
+      { id: "Uranus", name: "天王星", symbol: "♅\uFE0E", color: "#2dd4bf" },
+      { id: "Neptune", name: "海王星", symbol: "♆\uFE0E", color: "#818cf8" },
+      { id: "Pluto", name: "冥王星", symbol: "♇\uFE0E", color: "#c084fc" }
+    ];
+
+    let latestChart = null;
+    let showTransitOverlay = false;
+
+    // ==========================================
+    // 2. 天文計算エンジン
+    // ==========================================
+    function normalizeDeg(deg) {
+      let d = deg % 360;
+      if (d < 0) d += 360;
+      return d;
+    }
+
+    function degToRad(deg) { return deg * Math.PI / 180; }
+    function radToDeg(rad) { return rad * 180 / Math.PI; }
+
+    function getZodiacInfo(lon) {
+      const norm = normalizeDeg(lon);
+      const signIndex = Math.floor(norm / 30);
+      const degInSign = norm % 30;
+      const deg = Math.floor(degInSign);
+      const min = Math.floor((degInSign - deg) * 60);
+      return {
+        sign: ZODIAC_SIGNS[signIndex],
+        signIndex,
+        formattedDeg: `${String(deg).padStart(2, '0')}°${String(min).padStart(2, '0')}'`
+      };
+    }
+
+    function computePlanetsAtDate(date) {
+      const nextDay = new Date(date.getTime() + 86400000);
+      return PLANET_DEFS.map(pDef => {
+        let lon = 0;
+        let nextLon = 0;
+        if (pDef.id === "Sun") {
+          lon = Astronomy.SunPosition(date).elon;
+          nextLon = Astronomy.SunPosition(nextDay).elon;
+        } else if (pDef.id === "Moon") {
+          lon = Astronomy.EclipticGeoMoon(date).lon;
+          nextLon = Astronomy.EclipticGeoMoon(nextDay).lon;
+        } else {
+          lon = Astronomy.Ecliptic(Astronomy.GeoVector(pDef.id, date, true)).elon;
+          nextLon = Astronomy.Ecliptic(Astronomy.GeoVector(pDef.id, nextDay, true)).elon;
+        }
+        lon = normalizeDeg(lon);
+        nextLon = normalizeDeg(nextLon);
+        let diff = nextLon - lon;
+        if (diff > 180) diff -= 360;
+        if (diff < -180) diff += 360;
+        const isRetrograde = (pDef.id !== "Sun" && pDef.id !== "Moon" && diff < 0);
+
+        return {
+          ...pDef,
+          lon,
+          isRetrograde,
+          zodiac: getZodiacInfo(lon)
+        };
+      });
+    }
+
+    function calculateAnglesAndCusps(date, latDeg, lonDeg) {
+      const jd = (date.getTime() / 86400000) + 2440587.5;
+      const t = (jd - 2451545.0) / 36525.0;
+      const epsDeg = 23.4392911 - (46.8150 * t) / 3600.0;
+      const gmstHours = Astronomy.SiderealTime(date);
+      const ramcDeg = normalizeDeg(gmstHours * 15.0 + lonDeg);
+
+      const ramc = degToRad(ramcDeg);
+      const lat = degToRad(latDeg);
+      const eps = degToRad(epsDeg);
+
+      const mc = normalizeDeg(radToDeg(Math.atan2(Math.sin(ramc), Math.cos(ramc) * Math.cos(eps))));
+      const y = -Math.cos(ramc);
+      const x = Math.sin(ramc) * Math.cos(eps) + Math.tan(lat) * Math.sin(eps);
+      const asc = normalizeDeg(radToDeg(Math.atan2(y, x)));
+
+      const cusps = new Array(13).fill(0);
+      cusps[1] = asc;
+      cusps[10] = mc;
+      cusps[7] = normalizeDeg(asc + 180);
+      cusps[4] = normalizeDeg(mc + 180);
+
+      function calcPlacidusPoint(f, isUpper) {
+        let ra = normalizeDeg(ramcDeg + f * 90);
+        for (let i = 0; i < 15; i++) {
+          const raRad = degToRad(ra);
+          const sinDecl = Math.sin(eps) * Math.sin(raRad);
+          const tanDecl = sinDecl / Math.sqrt(1 - sinDecl * sinDecl);
+          const ad = radToDeg(Math.asin(Math.max(-1, Math.min(1, Math.tan(lat) * tanDecl))));
+          ra = isUpper
+            ? normalizeDeg(ramcDeg + f * (90 + ad))
+            : normalizeDeg(ramcDeg + 180 - f * (90 - ad));
+        }
+        const raFinalRad = degToRad(ra);
+        return normalizeDeg(radToDeg(Math.atan2(Math.sin(raFinalRad), Math.cos(raFinalRad) * Math.cos(eps))));
+      }
+
+      cusps[11] = calcPlacidusPoint(1 / 3, true);
+      cusps[12] = calcPlacidusPoint(2 / 3, true);
+      cusps[2] = normalizeDeg(calcPlacidusPoint(2 / 3, false) + 180);
+      cusps[3] = normalizeDeg(calcPlacidusPoint(1 / 3, false) + 180);
+      cusps[5] = normalizeDeg(cusps[11] + 180);
+      cusps[6] = normalizeDeg(cusps[12] + 180);
+      cusps[8] = normalizeDeg(cusps[2] + 180);
+      cusps[9] = normalizeDeg(cusps[3] + 180);
+
+      return { asc, mc, cusps };
+    }
+
+    function getHouseNumber(lon, cusps) {
+      for (let h = 1; h <= 12; h++) {
+        const start = cusps[h];
+        const end = cusps[h === 12 ? 1 : h + 1];
+        if (start < end) {
+          if (lon >= start && lon < end) return h;
+        } else {
+          if (lon >= start || lon < end) return h;
+        }
+      }
+      return 1;
+    }
+
+    function calculateAspects(planets) {
+      const rules = [
+        { name: "合 (0°)", angle: 0, orb: 7, color: "#fbbf24" },
+        { name: "60°", angle: 60, orb: 5, color: "#38bdf8" },
+        { name: "90°", angle: 90, orb: 6, color: "#fb7185" },
+        { name: "120°", angle: 120, orb: 7, color: "#38bdf8" },
+        { name: "180°", angle: 180, orb: 7, color: "#f43f5e" }
+      ];
+      const list = [];
+      for (let i = 0; i < planets.length; i++) {
+        for (let j = i + 1; j < planets.length; j++) {
+          let diff = Math.abs(planets[i].lon - planets[j].lon);
+          if (diff > 180) diff = 360 - diff;
+          for (const r of rules) {
+            if (Math.abs(diff - r.angle) <= r.orb) {
+              list.push({ p1: planets[i], p2: planets[j], rule: r });
+              break;
+            }
+          }
+        }
+      }
+      return list;
+    }
+
+    // ==========================================
+    // 3. SVGホイール描画＆テーブル更新
+    // ==========================================
+    function renderCosmicWheel(chart) {
+      const container = document.getElementById("svg_container");
+      const size = 460;
+      const cx = size / 2;
+      const cy = size / 2;
+      const rOuter = 212;
+      const rSignIn = 178;
+      const rTransitIn = 152;
+      const rHouseIn = showTransitOverlay ? 126 : 142;
+      const rAspect = showTransitOverlay ? 88 : 102;
+
+      const ascLon = chart.asc.lon;
+      const polar = (r, lon) => {
+        const rad = degToRad(180 - (lon - ascLon));
+        return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+      };
+
+      const parts = [];
+      parts.push(`<svg viewBox="0 0 ${size} ${size}" class="w-full h-full select-none" xmlns="http://www.w3.org/2000/svg">`);
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="#090d1e" stroke="#334155" stroke-width="1.5"/>`);
+
+      // 12星座
+      for (let i = 0; i < 12; i++) {
+        const sLon = i * 30;
+        const eLon = (i + 1) * 30;
+        const sign = ZODIAC_SIGNS[i];
+        const p1O = polar(rOuter, sLon), p2O = polar(rOuter, eLon);
+        const p1I = polar(rSignIn, sLon), p2I = polar(rSignIn, eLon);
+        const d = `M ${p1O.x} ${p1O.y} A ${rOuter} ${rOuter} 0 0 0 ${p2O.x} ${p2O.y} L ${p2I.x} ${p2I.y} A ${rSignIn} ${rSignIn} 0 0 1 ${p1I.x} ${p1I.y} Z`;
+        parts.push(`<path d="${d}" fill="${sign.color}" fill-opacity="0.1" stroke="#334155" stroke-width="1"/>`);
+        const sPos = polar((rOuter + rSignIn) / 2, sLon + 15);
+        parts.push(`<text x="${sPos.x}" y="${sPos.y}" fill="${sign.color}" font-size="15" font-weight="bold" text-anchor="middle" dominant-baseline="central" class="astro-symbol">${sign.symbol}</text>`);
+      }
+
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${rSignIn}" fill="none" stroke="#475569" stroke-width="1.2"/>`);
+      if (showTransitOverlay) {
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="${rTransitIn}" fill="none" stroke="#10b981" stroke-opacity="0.4" stroke-width="1" stroke-dasharray="3,3"/>`);
+      }
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${rHouseIn}" fill="none" stroke="#334155" stroke-width="1"/>`);
+      parts.push(`<circle cx="${cx}" cy="${cy}" r="${rAspect}" fill="#070913" fill-opacity="0.7" stroke="#1e293b" stroke-width="1"/>`);
+
+      // ハウス分割線
+      for (let h = 1; h <= 12; h++) {
+        const cLon = chart.cusps[h];
+        const nLon = chart.cusps[h === 12 ? 1 : h + 1];
+        const isAxis = (h === 1 || h === 4 || h === 7 || h === 10);
+        const pO = polar(rSignIn, cLon), pI = polar(rAspect, cLon);
+        parts.push(`<line x1="${pO.x}" y1="${pO.y}" x2="${pI.x}" y2="${pI.y}" stroke="${isAxis ? '#d4af37' : '#334155'}" stroke-width="${isAxis ? '1.8' : '0.9'}"/>`);
+        const span = normalizeDeg(nLon - cLon);
+        const hPos = polar((rHouseIn + rAspect) / 2, normalizeDeg(cLon + span / 2));
+        parts.push(`<text x="${hPos.x}" y="${hPos.y}" fill="#64748b" font-size="9.5" text-anchor="middle" dominant-baseline="central">${h}</text>`);
+      }
+
+      // ASC / MC
+      const ascP = polar(rOuter + 10, chart.asc.lon);
+      parts.push(`<text x="${ascP.x}" y="${ascP.y}" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle" dominant-baseline="central">ASC</text>`);
+      const mcP = polar(rOuter + 10, chart.mc.lon);
+      parts.push(`<text x="${mcP.x}" y="${mcP.y}" fill="#fbbf24" font-size="9.5" font-weight="bold" text-anchor="middle" dominant-baseline="central">MC</text>`);
+
+      // アスペクト線
+      chart.aspects.forEach(a => {
+        const p1 = polar(rAspect - 2, a.p1.lon);
+        const p2 = polar(rAspect - 2, a.p2.lon);
+        parts.push(`<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${a.rule.color}" stroke-opacity="0.55" stroke-width="1.2"/>`);
+      });
+
+      const spread = (arr) => {
+        const s = [...arr].sort((a, b) => a.lon - b.lon).map(p => ({ ...p, drawLon: p.lon }));
+        for (let pass = 0; pass < 4; pass++) {
+          for (let i = 0; i < s.length; i++) {
+            const ni = (i + 1) % s.length;
+            const diff = normalizeDeg(s[ni].drawLon - s[i].drawLon);
+            if (diff < 9) {
+              const push = (9 - diff) / 2;
+              s[i].drawLon = normalizeDeg(s[i].drawLon - push);
+              s[ni].drawLon = normalizeDeg(s[ni].drawLon + push);
+            }
+          }
+        }
+        return s;
+      };
+
+      // 出生天体
+      const natalR = showTransitOverlay ? (rTransitIn + rHouseIn) / 2 : (rSignIn + rHouseIn) / 2;
+      spread(chart.planets).forEach(p => {
+        const pos = polar(natalR, p.drawLon);
+        parts.push(`<circle cx="${pos.x}" cy="${pos.y}" r="11.5" fill="#0d1126" stroke="${p.color}" stroke-width="1.2"/>`);
+        parts.push(`<text x="${pos.x}" y="${pos.y}" fill="${p.color}" font-size="12.5" font-weight="bold" text-anchor="middle" dominant-baseline="central" class="astro-symbol">${p.symbol}</text>`);
+      });
+
+      // トランジット天体（外円）
+      if (showTransitOverlay && chart.todayPlanets) {
+        const trR = (rSignIn + rTransitIn) / 2;
+        spread(chart.todayPlanets).forEach(tp => {
+          const pos = polar(trR, tp.drawLon);
+          parts.push(`<circle cx="${pos.x}" cy="${pos.y}" r="10" fill="#042f2e" stroke="#34d399" stroke-width="1.1"/>`);
+          parts.push(`<text x="${pos.x}" y="${pos.y}" fill="#6ee7b7" font-size="11" font-weight="bold" text-anchor="middle" dominant-baseline="central" class="astro-symbol">${tp.symbol}</text>`);
+        });
+      }
+
+      parts.push(`</svg>`);
+      container.innerHTML = parts.join("");
+    }
+
+    function renderPlanetTable(chart) {
+      const tbody = document.getElementById("planet_table_body");
+      const rows = chart.planets.map(p => `
+        <tr class="hover:bg-slate-900/60 transition">
+          <td class="py-2 px-3 font-medium flex items-center gap-2">
+            <span class="astro-symbol text-base" style="color:${p.color}">${p.symbol}</span>
+            <span class="text-slate-200">${p.name}</span>
+            ${p.isRetrograde ? '<span class="text-[10px] text-rose-400 font-bold">R</span>' : ''}
+          </td>
+          <td class="py-2 px-3">
+            <span class="astro-symbol mr-1" style="color:${p.zodiac.sign.color}">${p.zodiac.sign.symbol}</span>
+            <span class="text-slate-300">${p.zodiac.sign.name}</span>
+          </td>
+          <td class="py-2 px-3 text-right font-mono text-xs text-slate-400">${p.zodiac.formattedDeg}</td>
+          <td class="py-2 px-3 text-center text-slate-300">第${p.house}室</td>
+        </tr>
+      `);
+
+      rows.push(`
+        <tr class="bg-slate-900/50 text-amber-200/90 font-semibold">
+          <td class="py-2 px-3">ASC (上昇宮)</td>
+          <td class="py-2 px-3"><span class="astro-symbol mr-1" style="color:${chart.asc.zodiac.sign.color}">${chart.asc.zodiac.sign.symbol}</span>${chart.asc.zodiac.sign.name}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs">${chart.asc.zodiac.formattedDeg}</td>
+          <td class="py-2 px-3 text-center">1室</td>
+        </tr>
+        <tr class="bg-slate-900/50 text-amber-200/90 font-semibold">
+          <td class="py-2 px-3">MC (天頂)</td>
+          <td class="py-2 px-3"><span class="astro-symbol mr-1" style="color:${chart.mc.zodiac.sign.color}">${chart.mc.zodiac.sign.symbol}</span>${chart.mc.zodiac.sign.name}</td>
+          <td class="py-2 px-3 text-right font-mono text-xs">${chart.mc.zodiac.formattedDeg}</td>
+          <td class="py-2 px-3 text-center">10室</td>
+        </tr>
+      `);
+
+      tbody.innerHTML = rows.join("");
+    }
+
+    function showBanner(msg) {
+      const banner = document.getElementById("status_banner");
+      document.getElementById("status_text").textContent = msg;
+      banner.classList.remove("hidden");
+    }
+
+    function calculateAndRender() {
+      const dateStr = document.getElementById("birth_date").value;
+      const timeStr = document.getElementById("birth_time").value || "12:00";
+      const prefIdx = parseInt(document.getElementById("birth_place").value, 10);
+      const pref = PREFECTURES[prefIdx] || PREFECTURES[12];
+
+      if (!dateStr) {
+        showBanner("出生日を入力してください。");
+        return;
+      }
+
+      const birthDate = new Date(`${dateStr}T${timeStr}:00+09:00`);
+      if (isNaN(birthDate.getTime())) {
+        showBanner("有効な日付・時刻を入力してください。");
+        return;
+      }
+
+      const planets = computePlanetsAtDate(birthDate);
+      const { asc, mc, cusps } = calculateAnglesAndCusps(birthDate, pref.lat, pref.lon);
+      planets.forEach(p => { p.house = getHouseNumber(p.lon, cusps); });
+
+      const today = new Date();
+      const todayPlanets = computePlanetsAtDate(today).map(tp => ({
+        ...tp,
+        house: getHouseNumber(tp.lon, cusps)
+      }));
+
+      latestChart = {
+        dateStr,
+        timeStr,
+        pref,
+        planets,
+        todayPlanets,
+        today,
+        asc: { lon: asc, zodiac: getZodiacInfo(asc) },
+        mc: { lon: mc, zodiac: getZodiacInfo(mc) },
+        cusps,
+        aspects: calculateAspects(planets)
+      };
+
+      document.getElementById("chart_meta").textContent = `${dateStr.replace(/-/g, '/')} ${timeStr} / ${pref.name}`;
+      document.getElementById("transit_legend").classList.toggle("hidden", !showTransitOverlay);
+
+      // 金融占星術シグナルバー更新
+      const tSun = todayPlanets.find(p => p.id === "Sun");
+      const tJupiter = todayPlanets.find(p => p.id === "Jupiter");
+      const retroList = todayPlanets.filter(p => p.isRetrograde).map(p => p.name);
+      document.getElementById("market_key_planets").textContent =
+        `太陽:${tSun.zodiac.sign.name} / 木星:${tJupiter.zodiac.sign.name} / ${retroList.length > 0 ? "逆行中: " + retroList.join("・") : "全天体順行中"}`;
+
+      renderCosmicWheel(latestChart);
+      renderPlanetTable(latestChart);
+    }
+
+    // ==========================================
+    // 4. AI鑑定・今日の運勢・今週＆来週（月〜金）株価予想＋2週間まとめ
+    // ==========================================
+    async function runOracleReading(mode) {
+      if (!latestChart) calculateAndRender();
+      if (!latestChart) return;
+
+      const apiKey = document.getElementById("api_key").value.trim();
+      const placeholder = document.getElementById("ai_placeholder");
+      const loading = document.getElementById("ai_loading");
+      const loadingText = document.getElementById("ai_loading_text");
+      const resultBox = document.getElementById("ai_result_content");
+
+      placeholder.classList.add("hidden");
+      resultBox.classList.add("hidden");
+      loading.classList.remove("hidden");
+
+      const c = latestChart;
+      const planetLines = c.planets.map(p =>
+        `- ${p.name}: ${p.zodiac.sign.name} ${p.zodiac.formattedDeg}${p.isRetrograde ? ' (逆行)' : ''} [第${p.house}ハウス]`
+      ).join("\n");
+      const hardAspects = c.aspects
+        .filter(a => a.rule.angle === 90 || a.rule.angle === 180)
+        .map(a => `${a.p1.name}と${a.p2.name}の${a.rule.name}`)
+        .join("、") || "特になし";
+
+      let systemPrompt = "";
+      let userPrompt = "";
+      let weeklyMeta = null;
+
+      if (mode === "natal") {
+        showTransitOverlay = false;
+        renderCosmicWheel(c);
+        document.getElementById("transit_legend").classList.add("hidden");
+        loadingText.textContent = "出生図の強みと陥りやすい弱点・改善策を読み解いています...";
+        systemPrompt = `あなたは率直で実践的なプロの西洋占星術師です。相談者のネイタルチャート（出生図）をもとに、耳障りの良い言葉だけでなく「陥りやすいネガティブな傾向・弱点・裏目に出やすい癖（土星やハードアスペクト等の課題）」を的確に指摘し、そこから抜け出すための具体的な改善アクションまで踏み込んで鑑定してください。
+以下の3つの見出し（Markdownの ### を使用）で構成してください：
+### 1. 太陽と月が示すあなたの本質と強み
+### 2. 陥りやすいネガティブな傾向・弱点とブレーキ（注意点）
+### 3. ネガティブから抜け出し運気を好転させる具体的改善アクション`;
+        userPrompt = `【出生データ】${c.dateStr} ${c.timeStr} / ${c.pref.name}\n【10天体】\n${planetLines}\n【ASC】${c.asc.zodiac.sign.name} / 【MC】${c.mc.zodiac.sign.name}\n【緊張・葛藤を生むハードアスペクト(90°/180°)】${hardAspects}`;
+      } else if (mode === "today") {
+        showTransitOverlay = true;
+        renderCosmicWheel(c);
+        document.getElementById("transit_legend").classList.remove("hidden");
+        const todayStr = c.today.toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+        loadingText.textContent = `${todayStr} の星回りから注意点と改善策を占っています...`;
+        const todayLines = c.todayPlanets.map(tp =>
+          `- 今日の${tp.name}: ${tp.zodiac.sign.name} (出生図の第${tp.house}ハウスを通過中)`
+        ).join("\n");
+        systemPrompt = `あなたは率直で実践的なプロの西洋占星術師です。相談者の出生図と今日（${todayStr}）のトランジット（経過図）を重ね合わせ、良い面だけでなく「今日陥りやすいネガティブな思考・トラブルの火種」と「それを防ぎ立て直す具体的な改善行動」を明確に伝えてください。
+以下の3つの見出し（Markdownの ### を使用）で構成してください：
+### 1. 今日（${todayStr}）の総合運とテーマ
+### 2. 今日陥りやすいネガティブ傾向・空回りポイント（要注意点）
+### 3. 流れを立て直す具体的な改善アクション＆開運ヒント`;
+        userPrompt = `【出生図】\n${planetLines}\n【ハードアスペクト】${hardAspects}\n【今日（${todayStr}）の空模様】\n${todayLines}`;
+      } else {
+        // 月曜日〜金曜日を1週間として「今週」と「来週」を算出
+        showTransitOverlay = true;
+        renderCosmicWheel(c);
+        document.getElementById("transit_legend").classList.remove("hidden");
+
+        const now = new Date();
+        const dayOfWeek = now.getDay(); // 0=日, 1=月 ... 6=土
+        // 日曜日の場合は直前の月曜(-6)、月〜土の場合は今週の月曜(1 - dayOfWeek)
+        const diffToThisMonday = dayOfWeek === 0 ? -6 : (1 - dayOfWeek);
+        const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToThisMonday, 12, 0, 0);
+        const nextMonday = new Date(thisMonday.getTime() + 7 * 86400000);
+        const weekDayNames = ["日", "月", "火", "水", "木", "金", "土"];
+
+        const buildWeekMonToFri = (mondayDate) => {
+          const days = [];
+          for (let i = 0; i < 5; i++) {
+            const d = new Date(mondayDate.getTime() + i * 86400000);
+            const pls = computePlanetsAtDate(d);
+            days.push({
+              dateLabel: `${d.getMonth() + 1}/${d.getDate()}(${weekDayNames[d.getDay()]})`,
+              sun: pls.find(p => p.id === "Sun"),
+              moon: pls.find(p => p.id === "Moon"),
+              venus: pls.find(p => p.id === "Venus"),
+              mars: pls.find(p => p.id === "Mars"),
+              jupiter: pls.find(p => p.id === "Jupiter"),
+              retro: pls.filter(p => p.isRetrograde).map(p => p.name)
+            });
+          }
+          return days;
+        };
+
+        const thisWeekData = buildWeekMonToFri(thisMonday);
+        const nextWeekData = buildWeekMonToFri(nextMonday);
+        const thisWeekPeriod = `${thisWeekData[0].dateLabel} 〜 ${thisWeekData[4].dateLabel}`;
+        const nextWeekPeriod = `${nextWeekData[0].dateLabel} 〜 ${nextWeekData[4].dateLabel}`;
+        const todayLabel = `${now.getMonth() + 1}/${now.getDate()}(${weekDayNames[now.getDay()]})`;
+
+        // 今後1ヶ月（4週間先までの週次スナップショット）を算出
+        const oneMonthWeeks = [];
+        for (let w = 0; w < 4; w++) {
+          const wStart = new Date(thisMonday.getTime() + w * 7 * 86400000);
+          const wEnd = new Date(wStart.getTime() + 4 * 86400000);
+          const pls = computePlanetsAtDate(new Date(wStart.getTime() + 2 * 86400000)); // 週央(水曜)基準
+          oneMonthWeeks.push({
+            weekNum: w + 1,
+            period: `${wStart.getMonth() + 1}/${wStart.getDate()}〜${wEnd.getMonth() + 1}/${wEnd.getDate()}`,
+            sun: pls.find(p => p.id === "Sun"),
+            venus: pls.find(p => p.id === "Venus"),
+            mars: pls.find(p => p.id === "Mars"),
+            jupiter: pls.find(p => p.id === "Jupiter"),
+            retro: pls.filter(p => p.isRetrograde).map(p => p.name)
+          });
+        }
+
+        // 今後3ヶ月（1ヶ月目・2ヶ月目・3ヶ月目の月次天体推移）を算出
+        const threeMonthsData = [];
+        for (let m = 0; m < 3; m++) {
+          const mStart = new Date(now.getFullYear(), now.getMonth() + m, now.getDate(), 12, 0, 0);
+          const mMid = new Date(mStart.getTime() + 15 * 86400000);
+          const mEnd = new Date(now.getFullYear(), now.getMonth() + m + 1, now.getDate(), 12, 0, 0);
+          const pls = computePlanetsAtDate(mMid);
+          threeMonthsData.push({
+            monthNum: m + 1,
+            period: `${mStart.getMonth() + 1}/${mStart.getDate()} 〜 ${mEnd.getMonth() + 1}/${mEnd.getDate()}`,
+            sun: pls.find(p => p.id === "Sun"),
+            mars: pls.find(p => p.id === "Mars"),
+            jupiter: pls.find(p => p.id === "Jupiter"),
+            saturn: pls.find(p => p.id === "Saturn"),
+            retro: pls.filter(p => p.isRetrograde).map(p => p.name)
+          });
+        }
+
+        weeklyMeta = { thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData };
+        loadingText.textContent = `今週・来週（月〜金）および今後1ヶ月・3ヶ月の市場トレンドを分析中...`;
+
+        const formatWeekLines = (wArr) => wArr.map(w =>
+          `- ${w.dateLabel}: 月=${w.moon.zodiac.sign.name}(${w.moon.zodiac.sign.trait}), 太陽=${w.sun.zodiac.sign.name}, 金星=${w.venus.zodiac.sign.name}, 火星=${w.mars.zodiac.sign.name}, 逆行=${w.retro.length > 0 ? w.retro.join("・") : "なし"}`
+        ).join("\n");
+
+        const oneMonthLines = oneMonthWeeks.map(mw =>
+          `- 第${mw.weekNum}週(${mw.period}): 太陽=${mw.sun.zodiac.sign.name}, 金星=${mw.venus.zodiac.sign.name}, 火星=${mw.mars.zodiac.sign.name}, 木星=${mw.jupiter.zodiac.sign.name}, 逆行=${mw.retro.length > 0 ? mw.retro.join("・") : "なし"}`
+        ).join("\n");
+
+        const threeMonthLines = threeMonthsData.map(tm =>
+          `- ${tm.monthNum}ヶ月目(${tm.period}): 太陽=${tm.sun.zodiac.sign.name}, 火星=${tm.mars.zodiac.sign.name}, 木星=${tm.jupiter.zodiac.sign.name}, 土星=${tm.saturn.zodiac.sign.name}, 逆行=${tm.retro.length > 0 ? tm.retro.join("・") : "なし"}`
+        ).join("\n");
+
+        systemPrompt = `あなたは金融占星術の専門家です。短期（今週・来週の月〜金）から中期（今後1ヶ月・今後3ヶ月）までの株式市場トレンドとマーケットムード推移を予想してください。
+※構成順を厳守してください：冒頭に「占星術的ムード分析であり投資助言ではない」旨を添えたあと、
+1. 「### 1. 今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の市場予想（月〜金）」で各週の曜日別推移を記述
+2. 「### 2. 今後1ヶ月（4週間）のマーケット推移」で第1週〜第4週の流れを記述
+3. 「### 3. 今後3ヶ月（約90日間）の中期トレンド予想」で1ヶ月目〜3ヶ月目の大きな波を記述
+4. 上記すべての説明のあとに、最後に「### 4. 【総まとめ】短期〜3ヶ月を通じた注目ポイントとリスク管理」を箇条書きで分かりやすく記述してください。`;
+
+        userPrompt = `【今日】${todayLabel}\n【今週（月〜金）：${thisWeekPeriod}】\n${formatWeekLines(thisWeekData)}\n\n【来週（月〜金）：${nextWeekPeriod}】\n${formatWeekLines(nextWeekData)}\n\n【今後1ヶ月（4週間推移）】\n${oneMonthLines}\n\n【今後3ヶ月（月次推移）】\n${threeMonthLines}`;
+      }
+
+      try {
+        if (!apiKey) throw new Error("NO_API_KEY");
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: userPrompt }] }],
+            systemInstruction: { parts: [{ text: systemPrompt }] }
+          })
+        });
+        if (!res.ok) throw new Error("API_ERR");
+        const data = await res.json();
+        const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error("EMPTY");
+        resultBox.innerHTML = marked.parse(text);
+      } catch (e) {
+        // APIキー未入力・通信エラー時の高品質内蔵占星術フォールバック
+        const sun = c.planets[0], moon = c.planets[1], mars = c.planets[4], jupiter = c.planets[5], saturn = c.planets[6];
+        const tSun = c.todayPlanets[0], tMoon = c.todayPlanets[1], tMars = c.todayPlanets[4], tJupiter = c.todayPlanets[5];
+        const retroNames = c.todayPlanets.filter(p => p.isRetrograde).map(p => p.name);
+        const hardList = c.aspects.filter(a => a.rule.angle === 90 || a.rule.angle === 180);
+        const todayStr = c.today.toLocaleDateString("ja-JP", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+
+        let md = "";
+        if (mode === "market" && weeklyMeta) {
+          const { thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData } = weeklyMeta;
+          const makeBullets = (wArr) => wArr.map(w => {
+            const mood = w.moon.zodiac.sign.element === "fire" ? "積極的・テーマ株に勢いが出やすいムード"
+              : w.moon.zodiac.sign.element === "earth" ? "堅実・業績や高配当株が選好されやすい地合い"
+              : w.moon.zodiac.sign.element === "air" ? "情報感応度が高く材料株・ハイテクが動きやすい展開"
+              : "センチメントに敏感で様子見や押し目探りのムード";
+            return `- **${w.dateLabel}**（月：${w.moon.zodiac.sign.name}）：${mood}`;
+          }).join("\n");
+
+          const oneMonthBullets = oneMonthWeeks.map(mw => {
+            const wMood = mw.sun.zodiac.sign.element === "fire" ? "成長株・モメンタム重視の積極地合い"
+              : mw.sun.zodiac.sign.element === "earth" ? "実需・バリュー株や好業績銘柄への資金回帰"
+              : mw.sun.zodiac.sign.element === "air" ? "材料・ニュース反応が早く回転の速い相場"
+              : "押し目買いと慎重姿勢が交錯する調整・選別ムード";
+            return `- **第${mw.weekNum}週（${mw.period}）**［太陽：${mw.sun.zodiac.sign.name} / 火星：${mw.mars.zodiac.sign.name}］：${wMood}${mw.retro.length > 0 ? `（※${mw.retro.join("・")}逆行に注意）` : ""}`;
+          }).join("\n");
+
+          const threeMonthBullets = threeMonthsData.map(tm => {
+            const mMood = tm.mars.zodiac.sign.element === "fire" || tm.mars.zodiac.sign.element === "air"
+              ? "エネルギーが外向きに広がり、新規テーマやグロース分野が活気づきやすい局面"
+              : "足元固めと選別色が強まり、財務基盤や内需・インフラ系が評価されやすい局面";
+            return `- **${tm.monthNum}ヶ月目（${tm.period}）**［太陽：${tm.sun.zodiac.sign.name} / 木星：${tm.jupiter.zodiac.sign.name}］：${mMood}`;
+          }).join("\n");
+
+          const allRetros = Array.from(new Set(threeMonthsData.flatMap(tm => tm.retro)));
+          const retroSummary = allRetros.length > 0
+            ? `**逆行期間への警戒（${allRetros.join("・")}の逆行）**：材料出尽くしや急な方向転換・利益確定売りが重なりやすいため、逆行中の天体が多い週はレバレッジを抑えて押し目を待つのが無難です。`
+            : `**逆行リスクの少なさ**：主要天体の逆行が少なく、中期のトレンドフォローが比較的機能しやすい穏やかな地合いです。`;
+
+          md = `### 1. 今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の市場予想（月〜金）
+※本分析は金融占星術に基づく市場ムードの予想であり、特定の投資行動を推奨するものではありません。
+
+**【今週：${thisWeekPeriod}】**（木星：${thisWeekData[0].jupiter.zodiac.sign.name} / 太陽：${thisWeekData[0].sun.zodiac.sign.name}）
+${makeBullets(thisWeekData)}
+
+**【来週：${nextWeekPeriod}】**（太陽：${nextWeekData[0].sun.zodiac.sign.name}へ移行）
+${makeBullets(nextWeekData)}
+
+### 2. 今後1ヶ月（4週間）のマーケット推移
+今後1ヶ月は太陽が**${oneMonthWeeks[0].sun.zodiac.sign.name}**から**${oneMonthWeeks[3].sun.zodiac.sign.name}**へと歩みを進め、投資家の関心テーマが段階的にシフトしていきます。
+
+${oneMonthBullets}
+
+### 3. 今後3ヶ月（約90日間）の中期トレンド予想
+今後3ヶ月間は拡大の星・木星（**${threeMonthsData[0].jupiter.zodiac.sign.name}**）と規律の星・土星（**${threeMonthsData[0].saturn.zodiac.sign.name}**）のバランスを軸に、次のような3段階の波を描きます。
+
+${threeMonthBullets}
+
+### 4. 【総まとめ】短期〜3ヶ月を通じた注目ポイントとリスク管理
+今週・来週から今後3ヶ月までを通じた重要ポイントを以下に整理します。
+
+- **中期の注目セクター**：木星（${threeMonthsData[0].jupiter.zodiac.sign.name}）が示す「${threeMonthsData[0].jupiter.zodiac.sign.trait}」および3ヶ月目に太陽が巡る**${threeMonthsData[2].sun.zodiac.sign.name}**の「${threeMonthsData[2].sun.zodiac.sign.trait}」に関連する領域が中長期の主役になりやすい流れです。
+- **時間軸ごとの戦略**：短期（今週・来週）は月のサイン移動に合わせた機動的な売買、1ヶ月〜3ヶ月の中期では太陽と火星のサイン切り替わり（月末〜月初）でのリバランスが有効です。
+- **リスク管理**：${retroSummary}`;
+        } else if (mode === "today") {
+          const warnDetail = retroNames.length > 0
+            ? `現在**${retroNames.join("・")}**が逆行しているため、思い込みによる早とちり・連絡の行き違い・過去の失敗を引きずってネガティブになりやすい傾向があります。`
+            : `今日の火星（${tMars.zodiac.sign.name}）の刺激により、周囲のペースに焦ってイライラしたり、完璧を求めすぎて空回りしやすい傾向があります。`;
+
+          md = `### 1. 今日（${todayStr}）の総合運とテーマ
+今日の空では太陽が**${tSun.zodiac.sign.name}**、月は**${tMoon.zodiac.sign.name}**を運行し、あなたの出生図の**第${tMoon.house}ハウス**を照らしています。周囲の状況に反応しやすく、気持ちの切り替えが運気を左右する1日です。
+
+### 2. 今日陥りやすいネガティブ傾向・空回りポイント（要注意点）
+${warnDetail}また、出生の月（${moon.zodiac.sign.name}）がストレスを感じると、「自分ばかり損をしている」「うまくいかない」と抱え込みやすい点に注意が必要です。
+
+### 3. 流れを立て直す具体的な改善アクション＆開運ヒント
+- **思考の言語化とタスク削減**：ネガティブな感情が湧いたら頭の中で反芻せず、今日やるべきことを3つだけに絞って紙に書き出してください。
+- **即断即決を避ける**：重要な返信や決断は一呼吸おいて見直すことでトラブルを未然に防げます。**${tJupiter.zodiac.sign.name}**が示す「${tJupiter.zodiac.sign.trait}」の視点を意識すると流れが好転します。`;
+        } else {
+          const saturnWarn = `試練と課題を表す土星が**${saturn.zodiac.sign.name}**（第${saturn.house}ハウス）にあるため、「${saturn.zodiac.sign.trait}」の分野で必要以上に自分を厳しく責めたり、失敗を恐れてブレーキをかけてしまうネガティブ癖が出やすい傾向があります。`;
+          const hardWarn = hardList.length > 0
+            ? `さらに**${hardList[0].p1.name}と${hardList[0].p2.name}の${hardList[0].rule.name}**が働いているため、理想と感情がぶつかって極端な行動や自己嫌悪に陥りやすい側面があります。`
+            : `また、火星（${mars.zodiac.sign.name}）のエネルギーが内向きになると、不満を溜め込んで突然やる気を失うパターンに注意が必要です。`;
+
+          md = `### 1. 太陽と月が示すあなたの本質と強み
+あなたの太陽は**${sun.zodiac.sign.name}**にあり、「${sun.zodiac.sign.trait}」という輝きを人生の軸として持っています。また、内面を表す月は**${moon.zodiac.sign.name}**に位置し、「${moon.zodiac.sign.trait}」を大切にする繊細さと温かさを備えています。
+
+### 2. 陥りやすいネガティブな傾向・弱点とブレーキ（注意点）
+${saturnWarn}${hardWarn}長所である「${sun.zodiac.sign.trait}」が過剰になると、周囲との温度差に疲れたり抱え込みすぎたりしてネガティブなループに入りやすくなります。
+
+### 3. ネガティブから抜け出し運気を好転させる具体的改善アクション
+- **「60点で合格」の基準を持つ**：土星（第${saturn.house}ハウス）の完璧主義を緩め、最初から100点を目指さず「まず小さく試して修正する」習慣を取り入れてください。
+- **感情の逃げ場を作る**：月（${moon.zodiac.sign.name}）が疲弊したときは一人で抱え込まず、意識的に休息や環境の変化を作ることで、木星（${jupiter.zodiac.sign.name}・第${jupiter.house}ハウス）の幸運の流れへスムーズに切り替えられます。`;
+        }
+        resultBox.innerHTML = marked.parse(md);
+      } finally {
+        loading.classList.add("hidden");
+        resultBox.classList.remove("hidden");
+      }
+    }
+
+    // ==========================================
+    // 5. 初期化イベント
+    // ==========================================
+    window.addEventListener("DOMContentLoaded", () => {
+      const placeSelect = document.getElementById("birth_place");
+      PREFECTURES.forEach((p, idx) => {
+        const opt = document.createElement("option");
+        opt.value = idx;
+        opt.textContent = p.name;
+        if (p.name === "東京都") opt.selected = true;
+        placeSelect.appendChild(opt);
+      });
+
+      document.getElementById("calc_button").addEventListener("click", () => {
+        showTransitOverlay = false;
+        calculateAndRender();
+      });
+      document.getElementById("today_fortune_btn").addEventListener("click", () => runOracleReading("today"));
+      document.getElementById("ai_reading_btn").addEventListener("click", () => runOracleReading("natal"));
+      document.getElementById("market_forecast_btn").addEventListener("click", () => runOracleReading("market"));
+
+      // 初期チャート表示
+      calculateAndRender();
+    });
+  </script>
+</body>
+</html>
