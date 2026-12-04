@@ -169,7 +169,7 @@
                 ✨ AI鑑定を読む
               </button>
               <button type="button" id="market_forecast_btn" class="px-3.5 py-2 bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white text-xs font-bold rounded-xl shadow-md transition-all active:scale-95">
-                📈 株価予想(今週・来週・1ヶ月・3ヶ月)
+                📈 日経平均予想(今週・来週・1ヶ月・3ヶ月)
               </button>
             </div>
           </div>
@@ -177,7 +177,7 @@
           <!-- 金融占星術シグナルバー -->
           <div id="market_signal_bar" class="mb-4 p-3 rounded-xl bg-slate-900/90 border border-amber-500/25 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-bold text-amber-300">📊 現在の金融占星術シグナル:</span>
+              <span class="font-bold text-amber-300">📊 日経平均・金融占星術シグナル:</span>
               <span id="market_key_planets" class="text-slate-300">算出中...</span>
             </div>
             <span class="text-[10px] text-amber-400/80">※占星術的ムード分析であり投資助言ではありません</span>
@@ -185,7 +185,7 @@
 
           <div id="ai_output_box" class="bg-slate-900/70 border border-slate-800 rounded-xl p-5 min-h-[150px] text-sm text-slate-300">
             <p id="ai_placeholder" class="text-slate-500 text-center py-8">
-              上のボタンを押すと、「☀️ 今日の運勢」「✨ AI鑑定」「📈 株価予想（今週・来週 月〜金＋今後1ヶ月・3ヶ月）」を表示します。
+              上のボタンを押すと、「☀️ 今日の運勢」「✨ AI鑑定」「📈 日経平均予想（今週・来週 月〜金＋今後1ヶ月・3ヶ月）」を表示します。
             </p>
             <div id="ai_loading" class="hidden flex flex-col items-center justify-center py-8 gap-3">
               <div class="w-7 h-7 border-2 border-amber-400 border-t-transparent rounded-full animate-spin"></div>
@@ -698,54 +698,95 @@
         const nextMonday = new Date(thisMonday.getTime() + 7 * 86400000);
         const weekDayNames = ["日", "月", "火", "水", "木", "金", "土"];
 
+        // 毎日一貫した基準で「日経平均トレンドスコア」を算出する共通関数
+        const evaluateDayMarket = (d) => {
+          const pls = computePlanetsAtDate(d);
+          const sun = pls.find(p => p.id === "Sun");
+          const moon = pls.find(p => p.id === "Moon");
+          const venus = pls.find(p => p.id === "Venus");
+          const mars = pls.find(p => p.id === "Mars");
+          const jupiter = pls.find(p => p.id === "Jupiter");
+          const retro = pls.filter(p => p.isRetrograde).map(p => p.name);
+
+          // 太陽・木星・火星・月の要素を統合した一貫スコア（-5 〜 +5）
+          const elemScore = (el) => (el === "fire" ? 1.5 : el === "earth" ? 0.8 : el === "air" ? 0.2 : -1.0);
+          let score = elemScore(sun.zodiac.sign.element) * 1.2
+                    + elemScore(jupiter.zodiac.sign.element) * 1.0
+                    + elemScore(mars.zodiac.sign.element) * 0.8
+                    + elemScore(moon.zodiac.sign.element) * 1.0;
+          score -= retro.length * 0.45; // 逆行天体による上値抑え
+
+          return {
+            dateLabel: `${d.getMonth() + 1}/${d.getDate()}(${weekDayNames[d.getDay()]})`,
+            sun, moon, venus, mars, jupiter, retro,
+            score
+          };
+        };
+
+        const scoreToLabel = (avgScore) => {
+          if (avgScore >= 1.2) return { badge: "📈 【上昇傾向】", code: "UP" };
+          if (avgScore >= 0.2) return { badge: "📈 【緩やかな上昇・底堅い】", code: "MILD_UP" };
+          if (avgScore > -0.7) return { badge: "↔️ 【横ばい（もみ合い）】", code: "FLAT" };
+          return { badge: "📉 【下落・調整傾向】", code: "DOWN" };
+        };
+
         const buildWeekMonToFri = (mondayDate) => {
           const days = [];
           for (let i = 0; i < 5; i++) {
             const d = new Date(mondayDate.getTime() + i * 86400000);
-            const pls = computePlanetsAtDate(d);
-            days.push({
-              dateLabel: `${d.getMonth() + 1}/${d.getDate()}(${weekDayNames[d.getDay()]})`,
-              sun: pls.find(p => p.id === "Sun"),
-              moon: pls.find(p => p.id === "Moon"),
-              venus: pls.find(p => p.id === "Venus"),
-              mars: pls.find(p => p.id === "Mars"),
-              jupiter: pls.find(p => p.id === "Jupiter"),
-              retro: pls.filter(p => p.isRetrograde).map(p => p.name)
-            });
+            const ev = evaluateDayMarket(d);
+            days.push({ ...ev, verdict: scoreToLabel(ev.score) });
           }
-          return days;
+          const avgScore = days.reduce((acc, cur) => acc + cur.score, 0) / days.length;
+          return { days, avgScore, verdict: scoreToLabel(avgScore) };
         };
 
-        const thisWeekData = buildWeekMonToFri(thisMonday);
-        const nextWeekData = buildWeekMonToFri(nextMonday);
+        const thisWeekObj = buildWeekMonToFri(thisMonday);
+        const nextWeekObj = buildWeekMonToFri(nextMonday);
+        const thisWeekData = thisWeekObj.days;
+        const nextWeekData = nextWeekObj.days;
         const thisWeekPeriod = `${thisWeekData[0].dateLabel} 〜 ${thisWeekData[4].dateLabel}`;
         const nextWeekPeriod = `${nextWeekData[0].dateLabel} 〜 ${nextWeekData[4].dateLabel}`;
         const todayLabel = `${now.getMonth() + 1}/${now.getDate()}(${weekDayNames[now.getDay()]})`;
 
-        // 今後1ヶ月（4週間先までの週次スナップショット）を算出
+        // 今後1ヶ月（4週間）＝第1週は今週、第2週は来週と同じ月〜金5日間の平均から算出して完全一致させる
         const oneMonthWeeks = [];
         for (let w = 0; w < 4; w++) {
           const wStart = new Date(thisMonday.getTime() + w * 7 * 86400000);
           const wEnd = new Date(wStart.getTime() + 4 * 86400000);
-          const pls = computePlanetsAtDate(new Date(wStart.getTime() + 2 * 86400000)); // 週央(水曜)基準
+          const weekRes = w === 0 ? thisWeekObj : w === 1 ? nextWeekObj : buildWeekMonToFri(wStart);
+          const midDay = weekRes.days[2]; // 水曜日の天体代表値
+          const weekRetros = Array.from(new Set(weekRes.days.flatMap(x => x.retro)));
           oneMonthWeeks.push({
             weekNum: w + 1,
             period: `${wStart.getMonth() + 1}/${wStart.getDate()}〜${wEnd.getMonth() + 1}/${wEnd.getDate()}`,
-            sun: pls.find(p => p.id === "Sun"),
-            venus: pls.find(p => p.id === "Venus"),
-            mars: pls.find(p => p.id === "Mars"),
-            jupiter: pls.find(p => p.id === "Jupiter"),
-            retro: pls.filter(p => p.isRetrograde).map(p => p.name)
+            sun: midDay.sun,
+            venus: midDay.venus,
+            mars: midDay.mars,
+            jupiter: midDay.jupiter,
+            retro: weekRetros,
+            avgScore: weekRes.avgScore,
+            verdict: weekRes.verdict
           });
         }
 
-        // 今後3ヶ月（1ヶ月目・2ヶ月目・3ヶ月目の月次天体推移）を算出
+        // 今後3ヶ月（1ヶ月目・2ヶ月目・3ヶ月目）も各月の平日サンプル平均スコアから算出して整合性を確保
         const threeMonthsData = [];
         for (let m = 0; m < 3; m++) {
           const mStart = new Date(now.getFullYear(), now.getMonth() + m, now.getDate(), 12, 0, 0);
           const mMid = new Date(mStart.getTime() + 15 * 86400000);
           const mEnd = new Date(now.getFullYear(), now.getMonth() + m + 1, now.getDate(), 12, 0, 0);
           const pls = computePlanetsAtDate(mMid);
+
+          let monthScore = 0;
+          if (m === 0) {
+            // 1ヶ月目は「今後1ヶ月（第1週〜第4週）」の平均スコアと完全一致させる
+            monthScore = oneMonthWeeks.reduce((acc, cur) => acc + cur.avgScore, 0) / oneMonthWeeks.length;
+          } else {
+            const sampleScores = [5, 12, 19, 26].map(offset => evaluateDayMarket(new Date(mStart.getTime() + offset * 86400000)).score);
+            monthScore = sampleScores.reduce((a, b) => a + b, 0) / sampleScores.length;
+          }
+
           threeMonthsData.push({
             monthNum: m + 1,
             period: `${mStart.getMonth() + 1}/${mStart.getDate()} 〜 ${mEnd.getMonth() + 1}/${mEnd.getDate()}`,
@@ -753,33 +794,51 @@
             mars: pls.find(p => p.id === "Mars"),
             jupiter: pls.find(p => p.id === "Jupiter"),
             saturn: pls.find(p => p.id === "Saturn"),
-            retro: pls.filter(p => p.isRetrograde).map(p => p.name)
+            retro: pls.filter(p => p.isRetrograde).map(p => p.name),
+            avgScore: monthScore,
+            verdict: scoreToLabel(monthScore)
           });
         }
 
-        weeklyMeta = { thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData };
-        loadingText.textContent = `今週・来週（月〜金）および今後1ヶ月・3ヶ月の市場トレンドを分析中...`;
+        weeklyMeta = { thisWeekObj, nextWeekObj, thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData };
+        loadingText.textContent = `日経平均株価の今週・来週（月〜金）および今後1ヶ月・3ヶ月のトレンドを整合分析中...`;
 
         const formatWeekLines = (wArr) => wArr.map(w =>
-          `- ${w.dateLabel}: 月=${w.moon.zodiac.sign.name}(${w.moon.zodiac.sign.trait}), 太陽=${w.sun.zodiac.sign.name}, 金星=${w.venus.zodiac.sign.name}, 火星=${w.mars.zodiac.sign.name}, 逆行=${w.retro.length > 0 ? w.retro.join("・") : "なし"}`
+          `- ${w.dateLabel}: 判定=${w.verdict.badge} / 月=${w.moon.zodiac.sign.name}(${w.moon.zodiac.sign.trait}), 太陽=${w.sun.zodiac.sign.name}, 金星=${w.venus.zodiac.sign.name}, 火星=${w.mars.zodiac.sign.name}, 逆行=${w.retro.length > 0 ? w.retro.join("・") : "なし"}`
         ).join("\n");
 
         const oneMonthLines = oneMonthWeeks.map(mw =>
-          `- 第${mw.weekNum}週(${mw.period}): 太陽=${mw.sun.zodiac.sign.name}, 金星=${mw.venus.zodiac.sign.name}, 火星=${mw.mars.zodiac.sign.name}, 木星=${mw.jupiter.zodiac.sign.name}, 逆行=${mw.retro.length > 0 ? mw.retro.join("・") : "なし"}`
+          `- 第${mw.weekNum}週(${mw.period}): 週平均判定=${mw.verdict.badge} / 太陽=${mw.sun.zodiac.sign.name}, 金星=${mw.venus.zodiac.sign.name}, 火星=${mw.mars.zodiac.sign.name}, 木星=${mw.jupiter.zodiac.sign.name}, 逆行=${mw.retro.length > 0 ? mw.retro.join("・") : "なし"}`
         ).join("\n");
 
         const threeMonthLines = threeMonthsData.map(tm =>
-          `- ${tm.monthNum}ヶ月目(${tm.period}): 太陽=${tm.sun.zodiac.sign.name}, 火星=${tm.mars.zodiac.sign.name}, 木星=${tm.jupiter.zodiac.sign.name}, 土星=${tm.saturn.zodiac.sign.name}, 逆行=${tm.retro.length > 0 ? tm.retro.join("・") : "なし"}`
+          `- ${tm.monthNum}ヶ月目(${tm.period}): 月平均判定=${tm.verdict.badge} / 太陽=${tm.sun.zodiac.sign.name}, 火星=${tm.mars.zodiac.sign.name}, 木星=${tm.jupiter.zodiac.sign.name}, 土星=${tm.saturn.zodiac.sign.name}, 逆行=${tm.retro.length > 0 ? tm.retro.join("・") : "なし"}`
         ).join("\n");
 
-        systemPrompt = `あなたは金融占星術の専門家です。短期（今週・来週の月〜金）から中期（今後1ヶ月・今後3ヶ月）までの株式市場トレンドとマーケットムード推移を予想してください。
-※構成順を厳守してください：冒頭に「占星術的ムード分析であり投資助言ではない」旨を添えたあと、
-1. 「### 1. 今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の市場予想（月〜金）」で各週の曜日別推移を記述
-2. 「### 2. 今後1ヶ月（4週間）のマーケット推移」で第1週〜第4週の流れを記述
-3. 「### 3. 今後3ヶ月（約90日間）の中期トレンド予想」で1ヶ月目〜3ヶ月目の大きな波を記述
-4. 上記すべての説明のあとに、最後に「### 4. 【総まとめ】短期〜3ヶ月を通じた注目ポイントとリスク管理」を箇条書きで分かりやすく記述してください。`;
+        systemPrompt = `あなたは日本株・日経平均株価に特化した金融占星術の専門家です。
+【重要ルール】
+1. 難しい投資専門用語やカタカナ語（ボラティリティ、センチメント、ディフェンシブ、レンジなど）は使わず、誰が読んでも直感的にわかる平易な日本語で書いてください。
+2. すべての期間・曜日・週・月の解説では、必ず**最初に与えられた判定（「📈 【上昇傾向】」「📈 【緩やかな上昇・底堅い】」「↔️ 【横ばい（もみ合い）】」「📉 【下落・調整傾向】」）をそのまま結論として明記**し、短期（今週・来週）・1ヶ月・3ヶ月の間で上昇と下落が矛盾しないように一貫したストーリーで解説してください（第1週＝今週のまとめ、第2週＝来週のまとめ、1ヶ月目＝第1〜4週のまとめです）。
 
-        userPrompt = `【今日】${todayLabel}\n【今週（月〜金）：${thisWeekPeriod}】\n${formatWeekLines(thisWeekData)}\n\n【来週（月〜金）：${nextWeekPeriod}】\n${formatWeekLines(nextWeekData)}\n\n【今後1ヶ月（4週間推移）】\n${oneMonthLines}\n\n【今後3ヶ月（月次推移）】\n${threeMonthLines}`;
+※構成順を厳守してください：冒頭に「日経平均株価に関する占星術的ムード分析であり投資助言ではない」旨を添えたあと、
+1. 「### 1. 日経平均株価：今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の予想（月〜金）」で各営業日の結論と理由を記述
+2. 「### 2. 日経平均株価：今後1ヶ月（4週間）の推移」で第1週〜第4週ごとの結論と理由を記述
+3. 「### 3. 日経平均株価：今後3ヶ月（約90日間）の大きな流れ」で1ヶ月目〜3ヶ月目ごとの結論と理由を記述
+4. 上記すべての説明のあとに、最後に「### 4. 【総まとめ】日経平均の注目ポイントと注意点」を箇条書きで分かりやすく記述してください。`;
+
+        userPrompt = `【対象指数】日経平均株価（東証プライム市場）
+【今日】${todayLabel}
+【今週（月〜金）：${thisWeekPeriod}】週全体の方向性：${thisWeekObj.verdict.badge}
+${formatWeekLines(thisWeekData)}
+
+【来週（月〜金）：${nextWeekPeriod}】週全体の方向性：${nextWeekObj.verdict.badge}
+${formatWeekLines(nextWeekData)}
+
+【今後1ヶ月（4週間推移）】※第1週＝今週、第2週＝来週と完全連動
+${oneMonthLines}
+
+【今後3ヶ月（月次推移）】※1ヶ月目＝今後1ヶ月の4週間と完全連動
+${threeMonthLines}`;
       }
 
       try {
@@ -808,60 +867,67 @@
 
         let md = "";
         if (mode === "market" && weeklyMeta) {
-          const { thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData } = weeklyMeta;
+          const { thisWeekObj, nextWeekObj, thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData } = weeklyMeta;
           const makeBullets = (wArr) => wArr.map(w => {
-            const mood = w.moon.zodiac.sign.element === "fire" ? "積極的・テーマ株に勢いが出やすいムード"
-              : w.moon.zodiac.sign.element === "earth" ? "堅実・業績や高配当株が選好されやすい地合い"
-              : w.moon.zodiac.sign.element === "air" ? "情報感応度が高く材料株・ハイテクが動きやすい展開"
-              : "センチメントに敏感で様子見や押し目探りのムード";
-            return `- **${w.dateLabel}**（月：${w.moon.zodiac.sign.name}）：${mood}`;
+            const code = w.verdict.code;
+            const reason = code === "UP" ? "買いの勢いが強まり、半導体や主力株を中心に日経平均が上がりやすい1日です。"
+              : code === "MILD_UP" ? "大きな崩れはなく、高配当株や銀行・商社株に買いが入って底堅く推移しやすい地合いです。"
+              : code === "FLAT" ? "円相場や海外ニュースに反応して上下に動きやすく、方向感が出にくい1日です。"
+              : "利益確定の売りが出やすく、無理に買い進むより様子見が増えるため一旦下がりやすい1日です。";
+            return `- **${w.dateLabel}**（月：${w.moon.zodiac.sign.name}）：${w.verdict.badge} ${reason}`;
           }).join("\n");
 
           const oneMonthBullets = oneMonthWeeks.map(mw => {
-            const wMood = mw.sun.zodiac.sign.element === "fire" ? "成長株・モメンタム重視の積極地合い"
-              : mw.sun.zodiac.sign.element === "earth" ? "実需・バリュー株や好業績銘柄への資金回帰"
-              : mw.sun.zodiac.sign.element === "air" ? "材料・ニュース反応が早く回転の速い相場"
-              : "押し目買いと慎重姿勢が交錯する調整・選別ムード";
-            return `- **第${mw.weekNum}週（${mw.period}）**［太陽：${mw.sun.zodiac.sign.name} / 火星：${mw.mars.zodiac.sign.name}］：${wMood}${mw.retro.length > 0 ? `（※${mw.retro.join("・")}逆行に注意）` : ""}`;
+            const code = mw.verdict.code;
+            const syncNote = mw.weekNum === 1 ? "（今週の5日間の集計）" : mw.weekNum === 2 ? "（来週の5日間の集計）" : "";
+            const wMood = code === "UP" ? "上昇する日が多く、海外投資家の買いも入って日経平均全体が押し上げられやすい週です。"
+              : code === "MILD_UP" ? "底堅く推移する日が多く、好業績の主力株を中心にじわじわと水準を切り上げやすい週です。"
+              : code === "FLAT" ? "上がる日と下がる日が交錯し、一定の価格帯で行ったり来たりしやすい週です。"
+              : "利益確定の売りに押される日が増え、無理せず足場を固める調整の週になりやすい流れです。";
+            return `- **第${mw.weekNum}週（${mw.period}）**${syncNote}［太陽：${mw.sun.zodiac.sign.name}］：${mw.verdict.badge} ${wMood}${mw.retro.length > 0 ? `（※${mw.retro.join("・")}の逆行による急な値下がりに注意）` : ""}`;
           }).join("\n");
 
           const threeMonthBullets = threeMonthsData.map(tm => {
-            const mMood = tm.mars.zodiac.sign.element === "fire" || tm.mars.zodiac.sign.element === "air"
-              ? "エネルギーが外向きに広がり、新規テーマやグロース分野が活気づきやすい局面"
-              : "足元固めと選別色が強まり、財務基盤や内需・インフラ系が評価されやすい局面";
-            return `- **${tm.monthNum}ヶ月目（${tm.period}）**［太陽：${tm.sun.zodiac.sign.name} / 木星：${tm.jupiter.zodiac.sign.name}］：${mMood}`;
+            const code = tm.verdict.code;
+            const syncNote = tm.monthNum === 1 ? "（上記第1〜4週の総合結果）" : "";
+            const mMood = (code === "UP" || code === "MILD_UP")
+              ? "上昇基調の週が多く、ハイテク株や輸出・主力関連株が日経平均を支えて堅調に推移しやすい1ヶ月です。"
+              : code === "FLAT"
+              ? "上昇と調整の週がバランスよく入れ替わり、大きな崩れはないものの横ばい圏で推移しやすい1ヶ月です。"
+              : "上値が重く売りに押される週が増えるため、高値追いを控えて押し目を待つべき調整の1ヶ月です。";
+            return `- **${tm.monthNum}ヶ月目（${tm.period}）**${syncNote}［太陽：${tm.sun.zodiac.sign.name} / 木星：${tm.jupiter.zodiac.sign.name}］：${tm.verdict.badge} ${mMood}`;
           }).join("\n");
 
           const allRetros = Array.from(new Set(threeMonthsData.flatMap(tm => tm.retro)));
           const retroSummary = allRetros.length > 0
-            ? `**逆行期間への警戒（${allRetros.join("・")}の逆行）**：材料出尽くしや急な方向転換・利益確定売りが重なりやすいため、逆行中の天体が多い週はレバレッジを抑えて押し目を待つのが無難です。`
-            : `**逆行リスクの少なさ**：主要天体の逆行が少なく、中期のトレンドフォローが比較的機能しやすい穏やかな地合いです。`;
+            ? `**急な下落への警戒（${allRetros.join("・")}の逆行）**：逆行している天体がある週は、良いニュースが出ても急に売られて値下がりする「反転下落」が起きやすいため、高値追いは控えるのが安心です。`
+            : `**急落リスクは小さめ**：今は逆行している天体が少なく、素直な値動きになりやすい落ち着いた時期です。`;
 
-          md = `### 1. 今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の市場予想（月〜金）
-※本分析は金融占星術に基づく市場ムードの予想であり、特定の投資行動を推奨するものではありません。
+          md = `### 1. 日経平均株価：今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の予想（月〜金）
+※本分析は占星術による日経平均株価のムード予想であり、投資の最終判断はご自身で行ってください。
 
-**【今週：${thisWeekPeriod}】**（木星：${thisWeekData[0].jupiter.zodiac.sign.name} / 太陽：${thisWeekData[0].sun.zodiac.sign.name}）
+**【今週の日経平均：${thisWeekPeriod}】** → 週全体の方向性：${thisWeekObj.verdict.badge}
 ${makeBullets(thisWeekData)}
 
-**【来週：${nextWeekPeriod}】**（太陽：${nextWeekData[0].sun.zodiac.sign.name}へ移行）
+**【来週の日経平均：${nextWeekPeriod}】** → 週全体の方向性：${nextWeekObj.verdict.badge}
 ${makeBullets(nextWeekData)}
 
-### 2. 今後1ヶ月（4週間）のマーケット推移
-今後1ヶ月は太陽が**${oneMonthWeeks[0].sun.zodiac.sign.name}**から**${oneMonthWeeks[3].sun.zodiac.sign.name}**へと歩みを進め、投資家の関心テーマが段階的にシフトしていきます。
+### 2. 日経平均株価：今後1ヶ月（4週間）の推移
+今週・来週と同じ基準で算出した、今後1ヶ月（第1週〜第4週）の週ごとの流れです。
 
 ${oneMonthBullets}
 
-### 3. 今後3ヶ月（約90日間）の中期トレンド予想
-今後3ヶ月間は拡大の星・木星（**${threeMonthsData[0].jupiter.zodiac.sign.name}**）と規律の星・土星（**${threeMonthsData[0].saturn.zodiac.sign.name}**）のバランスを軸に、次のような3段階の波を描きます。
+### 3. 日経平均株価：今後3ヶ月（約90日間）の大きな流れ
+今後1ヶ月の流れを引き継ぎ、今後3ヶ月間は木星（**${threeMonthsData[0].jupiter.zodiac.sign.name}**）と土星（**${threeMonthsData[0].saturn.zodiac.sign.name}**）の配置から次の3段階で推移します。
 
 ${threeMonthBullets}
 
-### 4. 【総まとめ】短期〜3ヶ月を通じた注目ポイントとリスク管理
-今週・来週から今後3ヶ月までを通じた重要ポイントを以下に整理します。
+### 4. 【総まとめ】日経平均の注目ポイントと注意点
+今週・来週から今後3ヶ月までの日経平均株価の要点をわかりやすくまとめます。
 
-- **中期の注目セクター**：木星（${threeMonthsData[0].jupiter.zodiac.sign.name}）が示す「${threeMonthsData[0].jupiter.zodiac.sign.trait}」および3ヶ月目に太陽が巡る**${threeMonthsData[2].sun.zodiac.sign.name}**の「${threeMonthsData[2].sun.zodiac.sign.trait}」に関連する領域が中長期の主役になりやすい流れです。
-- **時間軸ごとの戦略**：短期（今週・来週）は月のサイン移動に合わせた機動的な売買、1ヶ月〜3ヶ月の中期では太陽と火星のサイン切り替わり（月末〜月初）でのリバランスが有効です。
-- **リスク管理**：${retroSummary}`;
+- **買われやすい注目分野**：木星（${threeMonthsData[0].jupiter.zodiac.sign.name}）が示す「${threeMonthsData[0].jupiter.zodiac.sign.trait}」や、3ヶ月目に太陽が入る**${threeMonthsData[2].sun.zodiac.sign.name}**の「${threeMonthsData[2].sun.zodiac.sign.trait}」に関わる日本の主力企業が上昇を引っ張りやすい流れです。
+- **売買のタイミング**：短期（今週・来週）は【上昇傾向】の日に流れに乗り、【下落・調整傾向】の日は無理に買わず下がったところを待つのが有効です。
+- **注意点**：${retroSummary}`;
         } else if (mode === "today") {
           const warnDetail = retroNames.length > 0
             ? `現在**${retroNames.join("・")}**が逆行しているため、思い込みによる早とちり・連絡の行き違い・過去の失敗を引きずってネガティブになりやすい傾向があります。`
