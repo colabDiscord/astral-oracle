@@ -703,22 +703,52 @@
           const pls = computePlanetsAtDate(d);
           const sun = pls.find(p => p.id === "Sun");
           const moon = pls.find(p => p.id === "Moon");
+          const mercury = pls.find(p => p.id === "Mercury");
           const venus = pls.find(p => p.id === "Venus");
           const mars = pls.find(p => p.id === "Mars");
           const jupiter = pls.find(p => p.id === "Jupiter");
           const retro = pls.filter(p => p.isRetrograde).map(p => p.name);
 
-          // 太陽・木星・火星・月の要素を統合した一貫スコア（-5 〜 +5）
+          // 月と太陽・木星・火星の角度（アスペクト）から日ごとの変化を反映
+          const angleDiff = (a, b) => {
+            let diff = Math.abs(a - b);
+            return diff > 180 ? 360 - diff : diff;
+          };
+          const moonSunAngle = angleDiff(moon.lon, sun.lon);
+          const moonJupiterAngle = angleDiff(moon.lon, jupiter.lon);
+          const moonMarsAngle = angleDiff(moon.lon, mars.lon);
+
+          let aspectBonus = 0;
+          let dayTrigger = "";
+          if (Math.abs(moonJupiterAngle - 120) <= 8 || Math.abs(moonJupiterAngle - 60) <= 8 || moonJupiterAngle <= 8) {
+            aspectBonus += 0.9;
+            dayTrigger = "月と木星が好角度を結び、幅広い銘柄に買い安心感が広がる配置";
+          } else if (Math.abs(moonMarsAngle - 90) <= 8 || Math.abs(moonMarsAngle - 180) <= 8) {
+            aspectBonus -= 0.9;
+            dayTrigger = "月と火星が緊張角を作り、短期筋の売りが膨らみやすい配置";
+          } else if (Math.abs(moonSunAngle - 120) <= 8 || Math.abs(moonSunAngle - 60) <= 8) {
+            aspectBonus += 0.6;
+            dayTrigger = "太陽と月が調和し、素直な買いが入りやすい配置";
+          } else if (Math.abs(moonSunAngle - 90) <= 8 || Math.abs(moonSunAngle - 180) <= 8) {
+            aspectBonus -= 0.6;
+            dayTrigger = "太陽と月がぶつかり、売りと買いが交錯して方向感が迷いやすい配置";
+          } else {
+            dayTrigger = `月が${moon.zodiac.sign.name}を運行し、${moon.zodiac.sign.trait}のテーマが意識される配置`;
+          }
+
+          // 太陽・木星・火星・月の要素＋アスペクトを統合した一貫スコア
           const elemScore = (el) => (el === "fire" ? 1.5 : el === "earth" ? 0.8 : el === "air" ? 0.2 : -1.0);
-          let score = elemScore(sun.zodiac.sign.element) * 1.2
-                    + elemScore(jupiter.zodiac.sign.element) * 1.0
-                    + elemScore(mars.zodiac.sign.element) * 0.8
-                    + elemScore(moon.zodiac.sign.element) * 1.0;
-          score -= retro.length * 0.45; // 逆行天体による上値抑え
+          let score = elemScore(sun.zodiac.sign.element) * 1.1
+                    + elemScore(jupiter.zodiac.sign.element) * 0.9
+                    + elemScore(mars.zodiac.sign.element) * 0.7
+                    + elemScore(moon.zodiac.sign.element) * 1.1
+                    + aspectBonus;
+          score -= retro.length * 0.4;
 
           return {
             dateLabel: `${d.getMonth() + 1}/${d.getDate()}(${weekDayNames[d.getDay()]})`,
-            sun, moon, venus, mars, jupiter, retro,
+            sun, moon, mercury, venus, mars, jupiter, retro,
+            dayTrigger,
             score
           };
         };
@@ -804,7 +834,7 @@
         loadingText.textContent = `日経平均株価の今週・来週（月〜金）および今後1ヶ月・3ヶ月のトレンドを整合分析中...`;
 
         const formatWeekLines = (wArr) => wArr.map(w =>
-          `- ${w.dateLabel}: 判定=${w.verdict.badge} / 月=${w.moon.zodiac.sign.name}(${w.moon.zodiac.sign.trait}), 太陽=${w.sun.zodiac.sign.name}, 金星=${w.venus.zodiac.sign.name}, 火星=${w.mars.zodiac.sign.name}, 逆行=${w.retro.length > 0 ? w.retro.join("・") : "なし"}`
+          `- ${w.dateLabel}: 判定=${w.verdict.badge} / 特徴=${w.dayTrigger} / 月=${w.moon.zodiac.sign.name}(${w.moon.zodiac.sign.trait}), 太陽=${w.sun.zodiac.sign.name}, 金星=${w.venus.zodiac.sign.name}, 火星=${w.mars.zodiac.sign.name}, 逆行=${w.retro.length > 0 ? w.retro.join("・") : "なし"}`
         ).join("\n");
 
         const oneMonthLines = oneMonthWeeks.map(mw =>
@@ -818,7 +848,8 @@
         systemPrompt = `あなたは日本株・日経平均株価に特化した金融占星術の専門家です。
 【重要ルール】
 1. 難しい投資専門用語やカタカナ語（ボラティリティ、センチメント、ディフェンシブ、レンジなど）は使わず、誰が読んでも直感的にわかる平易な日本語で書いてください。
-2. すべての期間・曜日・週・月の解説では、必ず**最初に与えられた判定（「📈 【上昇傾向】」「📈 【緩やかな上昇・底堅い】」「↔️ 【横ばい（もみ合い）】」「📉 【下落・調整傾向】」）をそのまま結論として明記**し、短期（今週・来週）・1ヶ月・3ヶ月の間で上昇と下落が矛盾しないように一貫したストーリーで解説してください（第1週＝今週のまとめ、第2週＝来週のまとめ、1ヶ月目＝第1〜4週のまとめです）。
+2. すべての期間・曜日・週・月の解説では、必ず**最初に与えられた判定（「📈 【上昇傾向】」「📈 【緩やかな上昇・底堅い】」「↔️ 【横ばい（もみ合い）】」「📉 【下落・調整傾向】」）をそのまま結論として明記**してください。
+3. **毎日同じような表現（「上がるけど下げに注意」などの定型文）を絶対に繰り返さないでください。** 各日の月の星座（12星座）や特徴（好角度・緊張角）の違いに合わせて、「寄り付きから買いが先行しやすい」「後場にかけてじわじわ切り返す」「半導体・ハイテク株に資金が集まる」「銀行や内需株が下支えする」など、毎日違う具体的な値動きと注目業種を書き分けてください。
 
 ※構成順を厳守してください：冒頭に「日経平均株価に関する占星術的ムード分析であり投資助言ではない」旨を添えたあと、
 1. 「### 1. 日経平均株価：今週（${thisWeekPeriod}）と来週（${nextWeekPeriod}）の予想（月〜金）」で各営業日の結論と理由を記述
@@ -868,33 +899,73 @@ ${threeMonthLines}`;
         let md = "";
         if (mode === "market" && weeklyMeta) {
           const { thisWeekObj, nextWeekObj, thisWeekData, nextWeekData, thisWeekPeriod, nextWeekPeriod, oneMonthWeeks, threeMonthsData } = weeklyMeta;
-          const makeBullets = (wArr) => wArr.map(w => {
+
+          // 12星座ごとの日経平均注目業種・値動きテーマ辞書
+          const signSectorMap = {
+            "牡羊座": "半導体・新規上場や成長株に勢いのある買いが入りやすい流れ",
+            "牡牛座": "高配当株や食品・不動産など手堅い銘柄が選ばれやすい流れ",
+            "双子座": "通信・IT・メディア関連に好材料が集まりやすい流れ",
+            "蟹座": "小売・生活必需品や内需関連株に資金が向きやすい流れ",
+            "獅子座": "エンタメ・ゲームや大型主力株が華やかに買われやすい流れ",
+            "乙女座": "精密機器・医薬品や好業績の堅実銘柄が評価されやすい流れ",
+            "天秤座": "商社・アパレルや海外との取引が多い企業に注目が集まる流れ",
+            "蠍座": "銀行・保険・資源エネルギー関連に大口の資金が入りやすい流れ",
+            "射手座": "自動車・機械など海外輸出関連株が相場を引っ張りやすい流れ",
+            "山羊座": "建設・インフラ・重工業などの伝統的な大型株が底堅い流れ",
+            "水瓶座": "AI・ロボット・次世代テクノロジー関連に買いが集まりやすい流れ",
+            "魚座": "化学・薬品やソフト・コンテンツ関連に思惑買いが入りやすい流れ"
+          };
+
+          const makeBullets = (wArr) => wArr.map((w, idx) => {
             const code = w.verdict.code;
-            const reason = code === "UP" ? "買いの勢いが強まり、半導体や主力株を中心に日経平均が上がりやすい1日です。"
-              : code === "MILD_UP" ? "大きな崩れはなく、高配当株や銀行・商社株に買いが入って底堅く推移しやすい地合いです。"
-              : code === "FLAT" ? "円相場や海外ニュースに反応して上下に動きやすく、方向感が出にくい1日です。"
-              : "利益確定の売りが出やすく、無理に買い進むより様子見が増えるため一旦下がりやすい1日です。";
+            const sectorHint = signSectorMap[w.moon.zodiac.sign.name] || "主力株を中心に資金が循環しやすい流れ";
+            const styleVariants = {
+              UP: [
+                `朝から買い注文が先行し、${sectorHint}で日経平均が大きく押し上げられやすい1日です。`,
+                `${w.dayTrigger}となっており、海外投資家の買いも加わって力強く上値を追う展開が期待できます。`,
+                `前日までの流れを引き継いで買い安心感が広がり、${sectorHint}で明るい相場になりそうです。`
+              ],
+              MILD_UP: [
+                `派手な急騰はないものの、${sectorHint}で下値が堅く、午後にかけてじわじわ水準を切り上げやすい1日です。`,
+                `${w.dayTrigger}のため、押し目買いがしっかり入り、終値ベースでプラスを保ちやすい地合いです。`,
+                `売り一巡後に買い戻しが入りやすく、${sectorHint}が日経平均を下支えする展開が見込まれます。`
+              ],
+              FLAT: [
+                `${w.dayTrigger}のため、朝方は買われても午後は利益確定の売りが出るなど、方向感を探る展開になりやすい1日です。`,
+                `円相場や海外市場のニュースを見極めたい空気があり、${sectorHint}の一部銘柄だけが動く小動きになりそうです。`,
+                `売りと買いの力が拮抗しており、大きな値幅は出にくく一進一退の値動きが予想されます。`
+              ],
+              DOWN: [
+                `${w.dayTrigger}の影響で、これまでの上昇分の利益を確定する売りが優勢となり、軟調に推移しやすい1日です。`,
+                `悪材料に敏感に反応しやすい星回りのため、主力株を中心に手仕舞い売りが広がり一旦水準を下げる場面がありそうです。`,
+                `積極的な買い手が手控えやすく、じりじりと上値を切り下げる調整色の強い1日になりそうです。`
+              ]
+            };
+            const list = styleVariants[code] || styleVariants.FLAT;
+            const reason = list[idx % list.length];
             return `- **${w.dateLabel}**（月：${w.moon.zodiac.sign.name}）：${w.verdict.badge} ${reason}`;
           }).join("\n");
 
           const oneMonthBullets = oneMonthWeeks.map(mw => {
             const code = mw.verdict.code;
-            const syncNote = mw.weekNum === 1 ? "（今週の5日間の集計）" : mw.weekNum === 2 ? "（来週の5日間の集計）" : "";
-            const wMood = code === "UP" ? "上昇する日が多く、海外投資家の買いも入って日経平均全体が押し上げられやすい週です。"
-              : code === "MILD_UP" ? "底堅く推移する日が多く、好業績の主力株を中心にじわじわと水準を切り上げやすい週です。"
-              : code === "FLAT" ? "上がる日と下がる日が交錯し、一定の価格帯で行ったり来たりしやすい週です。"
-              : "利益確定の売りに押される日が増え、無理せず足場を固める調整の週になりやすい流れです。";
-            return `- **第${mw.weekNum}週（${mw.period}）**${syncNote}［太陽：${mw.sun.zodiac.sign.name}］：${mw.verdict.badge} ${wMood}${mw.retro.length > 0 ? `（※${mw.retro.join("・")}の逆行による急な値下がりに注意）` : ""}`;
+            const syncNote = mw.weekNum === 1 ? "（今週5日間の集計）" : mw.weekNum === 2 ? "（来週5日間の集計）" : "";
+            const sectorHint = signSectorMap[mw.sun.zodiac.sign.name] || "主力株";
+            const wMood = code === "UP" ? `週を通して買いの勢いが強く、${sectorHint}が相場を牽引して一段高を目指しやすい週です。`
+              : code === "MILD_UP" ? `大きな崩れがなく、${sectorHint}を中心に底堅く推移して着実に下値を切り上げやすい週です。`
+              : code === "FLAT" ? `強い上昇日と調整日が交互に現れ、一定の価格帯でもみ合いながらエネルギーを蓄える週です。`
+              : `利益確定の売りに押される日が多く、無理な買いは控えて次の反発タイミングを待つ週になりそうです。`;
+            return `- **第${mw.weekNum}週（${mw.period}）**${syncNote}［太陽：${mw.sun.zodiac.sign.name}］：${mw.verdict.badge} ${wMood}`;
           }).join("\n");
 
           const threeMonthBullets = threeMonthsData.map(tm => {
             const code = tm.verdict.code;
             const syncNote = tm.monthNum === 1 ? "（上記第1〜4週の総合結果）" : "";
+            const sectorHint = signSectorMap[tm.sun.zodiac.sign.name] || "主力株";
             const mMood = (code === "UP" || code === "MILD_UP")
-              ? "上昇基調の週が多く、ハイテク株や輸出・主力関連株が日経平均を支えて堅調に推移しやすい1ヶ月です。"
+              ? `上昇基調の週が多く、${sectorHint}が日経平均を押し上げて堅調に推移しやすい1ヶ月です。`
               : code === "FLAT"
-              ? "上昇と調整の週がバランスよく入れ替わり、大きな崩れはないものの横ばい圏で推移しやすい1ヶ月です。"
-              : "上値が重く売りに押される週が増えるため、高値追いを控えて押し目を待つべき調整の1ヶ月です。";
+              ? `上昇と調整の週が入れ替わり、大きな崩れはないものの横ばい圏で推移しやすい1ヶ月です。`
+              : `上値が重く売りに押される週が増えるため、高値追いを避けて押し目を待つべき調整の1ヶ月です。`;
             return `- **${tm.monthNum}ヶ月目（${tm.period}）**${syncNote}［太陽：${tm.sun.zodiac.sign.name} / 木星：${tm.jupiter.zodiac.sign.name}］：${tm.verdict.badge} ${mMood}`;
           }).join("\n");
 
